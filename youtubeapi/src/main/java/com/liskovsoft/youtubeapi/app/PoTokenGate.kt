@@ -1,5 +1,6 @@
 package com.liskovsoft.youtubeapi.app
 
+import com.liskovsoft.sharedutils.mylogger.Log
 import com.liskovsoft.youtubeapi.app.potoken.PoTokenService
 import com.liskovsoft.youtubeapi.app.potokennp2.WebPoTokenProvider
 import com.liskovsoft.youtubeapi.app.potokennp2.TvPoTokenProvider
@@ -18,6 +19,7 @@ import com.liskovsoft.youtubeapi.common.helpers.AppClient
  * Usage is unknown. Previously used in DASH/SABR requests (e.g. `pot` param).
  */
 internal object PoTokenGate {
+    private val TAG = PoTokenGate::class.simpleName
     private var mWebPoToken: PoTokenResult? = null
     private var mTvPoToken: PoTokenResult? = null
     private var mCacheResetTimeMs: Long = -1
@@ -93,6 +95,31 @@ internal object PoTokenGate {
 
     @JvmStatic
     fun isPotSupported() = WebPoTokenProvider.isPotSupported()
+
+    /**
+     * Pre-mints the session poToken, so it has time to pass the server-side attestation
+     * before the first video starts streaming.<br/>
+     * Otherwise the first video after a cold start may stall mid-play: the server replies
+     * with ATTESTATION_PENDING and a backoff until it trusts the fresh token.
+     */
+    @JvmStatic
+    fun warmUp(client: AppClient) {
+        if (!isPotSupported()) {
+            return
+        }
+
+        try {
+            // Not minted yet (expirationMs == -1) and expired pots are minted here;
+            // fresh ones are reused as is.
+            if (isPotExpired(client)) {
+                getPoToken(client)
+            }
+        } catch (e: Throwable) {
+            // The warm up is best effort. Never crash the background init
+            // (e.g. LinkageError on devices with a missing platform API).
+            Log.e(TAG, "Could not warm up poToken", e)
+        }
+    }
 
     @JvmStatic
     fun isPotExpired(client: AppClient): Boolean {

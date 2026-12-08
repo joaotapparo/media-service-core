@@ -15,9 +15,11 @@ import com.liskovsoft.mediaserviceinterfaces.SignInService;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.youtubeapi.app.AppService;
+import com.liskovsoft.youtubeapi.app.PoTokenGate;
 import com.liskovsoft.youtubeapi.app.ReloadPlaybackGate;
 import com.liskovsoft.youtubeapi.channelgroups.ChannelGroupServiceImpl;
 import com.liskovsoft.googlecommon.common.locale.LocaleManager;
+import com.liskovsoft.youtubeapi.common.helpers.AppClient;
 import com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper;
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
 import com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService;
@@ -129,8 +131,14 @@ public class YouTubeServiceManager implements ServiceManager {
             return;
         }
 
-        mRefreshCoreDataAction =
-                RxHelper.execute(RxHelper.fromRunnable(() -> getAppService().refreshCacheIfNeeded(getVideoInfoService().getClient())));
+        mRefreshCoreDataAction = RxHelper.execute(RxHelper.fromRunnable(() -> {
+            AppClient client = getVideoInfoService().getClient();
+            // Pre-mint the poToken BEFORE the heavy app data refresh: the player data extractor
+            // alone may take a while on TV boxes. The token needs time to pass the server
+            // attestation before the first video starts streaming (cold start stall fix)
+            PoTokenGate.warmUp(client);
+            getAppService().refreshCacheIfNeeded(client);
+        }));
     }
 
     @NonNull
